@@ -33,11 +33,12 @@ mu = 1;
 Da = 0.3;
 
 % number of points on boundary where velocity is set and force is computed 
-Nvals = [40 80 120 160 200 240 280 320];
+Nvals = [20 40 80 160 320];
+%[40 80 120 160 200 240 280 320];
 %[80 100 120 140 160 180 200 220 240 260 280 300 320];
 
 %blob choice (1 is phi and 2 is psi)
-blob=2;
+blob = 2;
 
 % constant determining inflow velocity profile
 G = 4;
@@ -59,9 +60,9 @@ perm_min = c;               % start of permeable part
 perm_max = L + c;        % end of permeable part
 
 % Use Newton's method to compute eta eigenvalue
-eta = sqrt(2*Da);
 fun = @(lam) (Da-H/2)*lam*cot(lam*H)*cos(lam*H) + cos(lam*H)/2 - H*lam*sin(lam*H)/2;
-eta = fzero(fun, eta);
+eta0 = sqrt(2*Da);
+eta = fzero(fun, eta0);
 
 % Initialize Plots
 fig1 = figure;
@@ -84,7 +85,7 @@ title('Horizontal Velocity Error (Linf), Stokeslets Only, using blob $\psi$',...
 hold off;
 
 % Epsilon values
-epvals = logspace(-3,-0.4,20);
+epvals = logspace(-3,-0.1,20);
 
 % Set up error matrix and initialize figure
 uErrorMatrixL2 = zeros(length(Nvals),length(epvals));
@@ -92,7 +93,7 @@ vErrorMatrixL2 = uErrorMatrixL2;
 uErrorMatrixLinf = uErrorMatrixL2;
 vErrorMatrixLinf = uErrorMatrixL2;
 
-%%
+%
 for k = 1:length(Nvals)
     N = Nvals(k);
     disp(['N=', num2str(N)]);
@@ -131,24 +132,24 @@ for k = 1:length(Nvals)
         %unit normals for left side
         normals_left=zeros(length(y1_left),2);
         normals_left(:,1)=-1;
-        
-        %coordinates of boundary source points
-        y1 = [y1_top; y1_bot; y1_left]; %x-coordinates of all boundary points
-        y2 = [y2_top; y2_bot; y2_left]; %y-coordinates of all boundary points
-        
-        %For use at very end:
         y1_right = xmax*ones(size(slr));   y2_right = slr; % right wall coordinates (y1_right,y2_right)
         %unit normals for right side
         normals_right=zeros(length(y1_right),2);
         normals_right(:,1)=1;
-        far_idx = find( sqrt(ep1) < y2_right & y2_right < ymax-sqrt(ep1));
-        y2_mid = y2_right(far_idx);
-        y1_mid = xm*ones(size(y2_mid));
+        
+        %coordinates of boundary source points
+        y1 = [y1_top; y1_bot; y1_left]; %x-coordinates of all boundary points
+        y2 = [y2_top; y2_bot; y2_left]; %y-coordinates of all boundary points
+        %y1 = [y1_top; y1_bot; y1_left; y1_right]; %x-coordinates of all boundary points
+        %y2 = [y2_top; y2_bot; y2_left; y2_right]; %y-coordinates of all boundary points
+        
+        %far_idx = find( sqrt(ep1) < y2_right & y2_right < ymax-sqrt(ep1));
+        %y2_mid = y2_right(far_idx);
+        %y1_mid = xm*ones(size(y2_mid));
 
-        %y1f=[y1; y1right];
-        %y2f=[y2; y2right];
 
         % Define weights cooresponding to wall coordinates
+        %wt = [ds_x*ones(size(y1_top)); ds_x*ones(size(y1_bot)); ds_y*ones(size(y1_left)); ds_y*ones(size(y1_right))];
         wt = [ds_x*ones(size(y1_top)); ds_x*ones(size(y1_bot)); ds_y*ones(size(y1_left))];
 
         % Setting velocities on boundary
@@ -165,11 +166,16 @@ for k = 1:length(Nvals)
         % inlet: poiseuille flow
         u1_left=G*(y2_left/Ly.*(1-y2_left/Ly));
         u2_left=zeros(size(y1_left));
+        % outlet: scaled poiseuille flow
+        %u1_right = chi*u1_left;
+        %u2_right = u2_left;
         
         u1 = [u1_top; u1_bot; u1_left];
         u2 = [u2_top; u2_bot; u2_left];
+        %u1 = [u1_top; u1_bot; u1_left; u1_right];
+        %u2 = [u2_top; u2_bot; u2_left; u2_right];
 
-        %% MRS
+        % MRS
 
         % Step 1: Use boundary velocities to compute the forces on the boundary
         f = RegStokeslets2D_velocitytoforce([y1,y2],[y1,y2],[u1,u2],ep1,mu, blob,wt);
@@ -178,9 +184,11 @@ for k = 1:length(Nvals)
 
         % Step 2: Use boundary forces to calculate velocities everywhere
 
-        % Calculate velocities in middle
-        %Umid=RegStokeslets2D_forcetovelocity([y1,y2],[f1,f2],[y1mid,y2mid],ep1,mu, blob, wt);
-        %umid=Umid(:,1); vmid=Umid(:,2);
+        % Calculate velocities along center line
+        y2_mid = linspace(ymin+sqrt(ep1)+0.1,ymax-sqrt(ep1)-0.1,100)';
+        y1_mid = xm*ones(size(y2_mid));
+        Umid=RegStokeslets2D_forcetovelocity([y1,y2],[f1,f2],[y1_mid,y2_mid],ep1,mu, blob, wt);
+        umid1=Umid(:,1); umid2=Umid(:,2);
 
         % Calculate velocities at outlet
         Uout=RegStokeslets2D_forcetovelocity([y1,y2],[f1,f2],[y1_right,y2_right],ep1,mu, blob, wt);
