@@ -45,7 +45,6 @@ chi = 1;
 % Number of source and target points
 Nvals = [20 40 80 160 320]; %N = 160; % Number of source points (along top  and bottom boundaries)
 
-% Setting forces and computing velocity
 % Channel geometry
 L = 3; % length of permeable portion of the channel
 H = 1; % radius of the channel
@@ -153,7 +152,7 @@ for k = 1:length(Nvals)
         % Analytical velocity in permeable region
         idx_perm = find(c < y1_top & y1_top < L+c);
         u2_top_exact(idx_perm) = -Da*G*sinh(eta*(y1_top(idx_perm)-xmid))/(eta*cosh(eta*L/2));
-        u2_bot_exact(idx_perm) = Da*G*sinh(eta*(y1_top(idx_perm)-xmid))/(eta*cosh(eta*L/2));
+        u2_bot_exact(idx_perm) = Da*G*sinh(eta*(y1_bot(idx_perm)-xmid))/(eta*cosh(eta*L/2));
 
         % Coordiantes and velocities where forces applied
         if strcmp(set_boundary, 'TBLR')

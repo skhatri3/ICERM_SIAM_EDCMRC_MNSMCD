@@ -11,6 +11,8 @@
 clear all 
 close all
 
+addpath('../stokeslets_codes'); 
+
 format long
 
 %% Parameters to set 
