@@ -8,17 +8,17 @@
 %Modified by Kristin Kurianski
 %Dec 2026
 
-clear all 
+clear all
 close all
 
-addpath('../stokeslets_codes'); 
+addpath('../stokeslets_codes');
 
 format long
 
 % Create directory for saving figures
 dformat = datetime; % Put date and time in directory name
 dformat.Format = "ddMMMyyyy_'time_h'HH'm'mm's'ss";
-directoryName = ['GridVelocityError_StokesletsOnly_SuccessiveDiffs', char(dformat)];
+directoryName = ['GridVelocityError_StSD_SuccessiveDiffs', char(dformat)];
 mkdir(directoryName)
 currPath = [pwd,'/',directoryName];
 format long
@@ -27,11 +27,11 @@ format long
 %set Darcy number
 Da = 0.3;
 %viscosity
-mu = 1; 
+mu = 1;
 
-%number of points on boundary where velocity is set and force is computed 
+%number of points on boundary where velocity is set and force is computed
 %Nvals = [15, 30, 60, 120, 240, 480];
-Nvals = [10,20,40,80,160,320,640];%,640];
+Nvals = [10,20,40,80,160,320,640];
 
 %blob choice: 1 is phi, 2 is psi
 blob=2;
@@ -81,111 +81,126 @@ for k=1:length(Nvals)
 
     %%
     %regularization parameters (Correct coefficient TBD numerically)
-    ep = 0.05/sqrt(5)*160^(1/4)*ds^(1/4); 
+    ep = 0.05/sqrt(5)*160^(1/4)*ds^(1/4);
+    
+    %discretization of top and bottom (using midpoints):
+    s = ds/2:ds:xmax-ds/2;
+    s = s';
+    %top wall coordinates (x,y) = (y1_top,y2_top)
+    y1_top=s;
+    y2_top = ymax*ones(size(y1_top));
+    %bottom wall coordinates (x,y) = (y1_bot,y2_bot)
+    y1_bot = s;
+    y2_bot = ymin*ones(size(y1_bot));
+    %left-hand wall coordinates (x,y) = (y1_side,y2_side)
+    y2_left = (ymin+ds/2:ds:ymax-ds/2)';
+    y1_left = xmin*ones(size(y2_left));
+    %right-hand wall coordinates (x,y) = (y1_side,y2_side)
+    y2_right = (ymin+ds/2:ds:ymax-ds/2)';
+    y1_right = xmax*ones(size(y2_right));
+    %all coordinates of boundary points
+    y1 = [y1_top; y1_bot; y1_left; y1_right];
+    y2 = [y2_top; y2_bot; y2_left; y2_right];
 
-%discretization of top and bottom (using midpoints):
-s = ds/2:ds:xmax-ds/2;
-s = s';
-%top wall coordinates (x,y) = (y1_top,y2_top)
-y1_top=s;
-y2_top = ymax*ones(size(y1_top));
-%bottom wall coordinates (x,y) = (y1_bot,y2_bot)
-y1_bot = s;
-y2_bot = ymin*ones(size(y1_bot));
-%left-hand wall coordinates (x,y) = (y1_side,y2_side)
-y2_left = (ymin+ds/2:ds:ymax-ds/2)';
-y1_left = xmin*ones(size(y2_left));
-%right-hand wall coordinates (x,y) = (y1_side,y2_side)
-y2_right = (ymin+ds/2:ds:ymax-ds/2)';
-y1_right = xmax*ones(size(y2_right));
-%all coordinates of boundary points
-y1 = [y1_top;y1_bot; y1_left; y1_right];
-y2 = [y2_top;y2_bot; y2_left; y2_right];
+    %unit normals for top:
+    normals_top=zeros(length(y1_top),2);
+    normals_top(:,2)=1;
+    %unit normals for bottom
+    normals_bot=zeros(length(y1_bot),2);
+    normals_bot(:,2)=-1;
+    %unit normals for left side
+    normals_left = zeros(length(y1_left),2);
+    normals_left(:,1) = -1;
+    %unit normals for right side
+    normals_right = zeros(length(y1_left),2);
+    normals_right(:,1) = 1;
+    %all unit normals
+    normals = [normals_top; normals_bot; normals_left; normals_right];
 
-%unit normals for top: 
-normals_top=zeros(length(y1_top),2);
-normals_top(:,2)=1;
-%unit normals for bottom
-normals_bot=zeros(length(y1_bot),2); 
-normals_bot(:,2)=-1;
-%unit normals for left side
-normals_left = zeros(length(y1_left),2);
-normals_left(:,1) = -1;
-%unit normals for right side
-normals_right = zeros(length(y1_left),2);
-normals_right(:,1) = 1;
-%all unit normals
-normals = [normals_top; normals_bot; normals_left; normals_right];
+    % Define weights cooresponding to wall coordinates
+    wt = ds*ones(size(y1)); % Need to change if changing dx dy
 
-% Define weights cooresponding to wall coordinates
-wt = ds*ones(size(y1)); % Need to change if changing dx dy
+    %velocity on boundary (contribution from St)
+    %top
+    u1_top = zeros(size(y1_top));
+    u2_top = zeros(size(y1_top));
+    %bottom
+    u1_bot = zeros(size(y1_bot));
+    u2_bot = zeros(size(y1_bot));
+    %left side: poiseulle flow
+    u1_left = pois_fun(y2_left);
+    u2_left = zeros(size(y1_left));
+    %right side: scaled poiseulle flow
+    u1_right = chi*u1_left;
+    u2_right = zeros(size(y1_right));
+    % all velocities
+    u1 = [u1_top; u1_bot; u1_left; u1_right];
+    u2 = [u2_top; u2_bot; u2_left; u2_right];
 
-%velocity on boundary
-%top
-u1_top = zeros(size(y1_top));
-u2_top = zeros(size(y1_top));
-%bottom
-u1_bot = zeros(size(y1_bot));
-u2_bot = zeros(size(y1_bot));
-%left side: poiseulle flow
-u1_left = pois_fun(y2_left);
-u2_left = zeros(size(y1_left));
-%right side: scaled poiseulle flow
-u1_right = chi*u1_left;
-u2_right = zeros(size(y1_right));
+    % Step 1: Compute forces on boundary
+    % permeability
+    beta = zeros(length(y1),1);
+    idx_perm = find(c < y1 & y1 < L+c);
+    b = 0.008136682703766*ep - 0.000001993238909;
+    beta(idx_perm) = b;
+    % compute g forces
+    g = RegStokeslets2D_velocityto_gforce_permeable([y1,y2],[y1,y2],...
+        [u1,u2], ep, mu, blob, idx_perm, beta, normals, wt);
+    g1 = g(:,1);
+    g2 = g(:,2);
 
-% Step 1: Compute forces on boundary
-g = RegStokeslets2D_velocitytoforce_KK([y1,y2],[y1,y2],...
-    [u1,u2], ep, mu, blob, wt);
-f1 = g(:,1);
-f2 = g(:,2);
+    % Step 2: Find velocity in permeable region
+    % Boundary points for permeable section
+    y1b=y1(idx_perm);
+    y2b=y2(idx_perm);
+    [u_perm] = RegStokeslets2D_gtovelocity([y1,y2], g, [y1b,y2b], ep, mu, blob, beta, normals, wt);
+    u1_perm = u_perm(:,1);
+    u2_perm = u_perm(:,2);
+    u2_top(idx_perm) = u1_perm;
+    u2_bot(idx_perm) = u2_perm;
+    
 
-% Step 2: Find velocity in permeable region
-idx_perm = find(c < y1_top & y1_top < L+c);
-u2_top(idx_perm) = -Da*G*sinh(eta*(y1_top(idx_perm)-xmid))/(eta*cosh(eta*L/2));
-u2_bot(idx_perm) = Da*G*sinh(eta*(y1_bot(idx_perm)-xmid))/(eta*cosh(eta*L/2));
-u1 = [u1_top; u1_bot; u1_left; u1_right];
-u2 = [u2_top; u2_bot; u2_left; u2_right];
+    % Step 3: Use velocity from St+SD to find forces on boundary
+    f = RegStokeslets2D_velocitytoforce_KK([y1,y2], [y1,y2], [u1,u2], ep, mu, blob, wt);
+    f1 = f(:,1);
+    f2 = f(:,2);
 
-% Step 3: Use velocity from St+SD to find forces on boundary
+    % Step 4: Compute flow in the channel (St)
+    % Calculate velocity on Grid
+    % Need a buffer from the boundary for optimal convergence. Using 3ep.
+    dist = 0.1;
+    dxg = 1/200;
+    Nx = round((xmax-2*dist)/dxg);
+    Ny = round((ymax - 2*dist)/dxg);
+    xg = linspace(dist,xmax-dist,Nx);
+    yg = linspace(dist,ymax-dist,Ny);
+    [xgg,ygg] = meshgrid(xg,yg);
+    xg = xgg(:);
+    yg = ygg(:);
+    Ugrid=RegStokeslets2D_forcetovelocity([y1,y2],[f1,f2],[xg,yg],ep,mu,blob, wt);
+    ug=reshape(Ugrid(:,1), Nx, Ny);
+    vg=reshape(Ugrid(:,2), Nx, Ny);
+    speed=sqrt(ug.^2+vg.^2);
+    usolutions{k} = ug;
+    vsolutions{k} = vg;
+    xgo = xg';
+    ygo = yg';
 
+    % Check flow rates
+    % All velocities on boundaries are set so these should be fine
+    % inlet
+    Rin=ds*sum(dot(normals_left, [u1_left u2_left]));
+    %top
+    idx_perm_topbot = find(y1_top > c & y1_top < L+c);
+    Rtop=ds*sum(dot([normals_top(idx_perm_topbot,1), normals_top(idx_perm_topbot,2)], [u1_top(idx_perm_topbot), u2_top(idx_perm_topbot)]));
+    %bottom
+    Rbot=ds*sum(dot([normals_bot(idx_perm_topbot,1), normals_bot(idx_perm_topbot,2)], [u1_bot(idx_perm_topbot), u2_bot(idx_perm_topbot)]));
+    %outlet
+    Rout=-ds*sum(dot(normals_right,  [u1_right u2_right]));
 
-
-% Step 4: Compute flow in the channel (St)
-% Calculate velocity on Grid
-% Need a buffer from the boundary for optimal convergence. Using 3ep.
-dist = 0.1;
-dxg = 1/200;
-Nx = round((xmax-2*dist)/dxg);
-Ny = round((ymax - 2*dist)/dxg);
-xg = linspace(dist,xmax-dist,Nx);
-yg = linspace(dist,ymax-dist,Ny);
-[xgg,ygg] = meshgrid(xg,yg);
-xg = xgg(:);
-yg = ygg(:);
-Ugrid=RegStokeslets2D_forcetovelocity([y1,y2],[f1,f2],[xg,yg],ep,mu,blob, wt);
-ug=reshape(Ugrid(:,1), Nx, Ny); 
-vg=reshape(Ugrid(:,2), Nx, Ny); 
-speed=sqrt(ug.^2+vg.^2);
-usolutions{k} = ug;
-vsolutions{k} = vg;
-xgo = xg';
-ygo = yg';
-
-% Check flow rates 
-% All velocities on boundaries are set so these should be fine
-% inlet
-Rin=ds*sum(dot(normals_left, [u1_left u2_left]));
-%top
-Rtop=ds*sum(dot([normals_top(idx_perm,1), normals_top(idx_perm,2)], [u1_top(idx_perm), u2_top(idx_perm)]));
-%bottom
-Rbot=ds*sum(dot([normals_bot(idx_perm,1), normals_bot(idx_perm,2)], [u1_bot(idx_perm), u2_bot(idx_perm)]));
-%outlet
-Rout=-ds*sum(dot(normals_right,  [u1_right u2_right]));
-
-error(k)=Rin+Rtop+Rbot+Rout;
-errorOut(k)=Rout;
-errorTop(k) = Rtop;
+    error(k)=Rin+Rtop+Rbot+Rout;
+    errorOut(k)=Rout;
+    errorTop(k) = Rtop;
 
 end
 %% Net Flow Plot
@@ -204,11 +219,11 @@ forploty02=20;
 forplotdx02=10;
 dxforplot2=1./Nvals;
 yforplot2=forploty02/forplotdx02^2*dxforplot2.^2;
-   
+
 % Net Flow Error Plot
 figure;
 loglog(Nvals, abs(error),'o-', 'LineWidth', 2.5, 'MarkerSize', ...
-       10, 'Color', colorlb)
+    10, 'Color', colorlb)
 hold on
 loglog(Nvals, yforplot2, 'LineWidth', 2,'Color', colorg)
 text(200,1.6/1000000,'$1/N^2$', 'Color', colorg, 'FontSize', 14, ...
@@ -219,7 +234,7 @@ set(gca, 'FontSize', 17);
 xlabel('$N$', 'FontSize', 18,'Interpreter','latex')
 ylabel('Error', 'FontSize', 17)
 title('Net Flow Rate, $\beta = 0.00018$, $\epsilon_1 = Cds^{1/2}$, $\epsilon_2 = C(ds)^{2/5}$, blob $\psi$',...
-    'FontSize', 18,'Interpreter','latex') 
+    'FontSize', 18,'Interpreter','latex')
 pError = [0 abs(error(1:end-1))./abs(error(2:end))];
 
 table(Nvals',abs(error)',pError','VariableNames',{'N','Net Flow Error','Order-Est'})
@@ -238,7 +253,7 @@ table(Nvals',abs(error)',pError','VariableNames',{'N','Net Flow Error','Order-Es
 % xlabel('$N$', 'FontSize', 18,'Interpreter','latex')
 % ylabel('Error', 'FontSize', 17)
 % title('Outflow Error, $\beta = 0.00018$, $\epsilon_1 = C ds^{1/2}$, $\epsilon_2 = C(ds)^{2/5}$, blob $\psi$',...
-%     'FontSize', 18,'Interpreter','latex') 
+%     'FontSize', 18,'Interpreter','latex')
 % pOutError = [0 abs(errorOut(1:end-1))./abs(errorOut(2:end))];
 
 %table(Nvals',abs(errorOut)',pOutError','VariableNames',{'N','Out Flow Error','Order-Est'})
@@ -257,7 +272,7 @@ table(Nvals',abs(error)',pError','VariableNames',{'N','Net Flow Error','Order-Es
 % xlabel('$N$', 'FontSize', 18,'Interpreter','latex')
 % ylabel('Error', 'FontSize', 17)
 % title('Topflow Error, $\beta = 0.00018$, $\epsilon_1 = C ds^{1/2}$, $\epsilon_2 = C(ds)^{2/5}$, blob $\psi$',...
-%     'FontSize', 18,'Interpreter','latex') 
+%     'FontSize', 18,'Interpreter','latex')
 % pTopError = [0 abs(errorTop(1:end-1))./abs(errorTop(2:end))];
 
 %table(Nvals',abs(errorTop)',pOutError','VariableNames',{'N','Top Flow Error','Order-Est'})
@@ -275,13 +290,13 @@ d2v=zeros(1, length(Nvals));
 dmaxv=zeros(1, length(Nvals));
 
 for k=1:length(Nvals)-1
-    % calculate differences from fine to coarse 
-    ufine=usolutions{k+1}; 
+    % calculate differences from fine to coarse
+    ufine=usolutions{k+1};
     ucoarse=usolutions{k};
     diffu=(ucoarse-ufine);
-    vfine=vsolutions{k+1}; 
+    vfine=vsolutions{k+1};
     vcoarse=vsolutions{k};
-    diffv=(vcoarse-vfine);    
+    diffv=(vcoarse-vfine);
     % compute difference norms L1, L2, Linf
     dx=dxg;
     d1u(1, k)= dx^2*sum(sum(abs(diffu)));
@@ -304,7 +319,7 @@ table(Nvals(2:end)',d2u(1,1:end-1)',p2u',d2v(1,1:end-1)',p2v','VariableNames',{'
 table(Nvals(2:end)',dmaxu(1,1:end-1)',pmaxu',dmaxv(1,1:end-1)',pmaxv','VariableNames',{'N','Linf-u','u_orderEst','Linf-v','v-orderEst'})
 
 %% Allnorms refinement plots
-   
+
 colorp=[0.4940, 0.1840, 0.5560];
 colorlb=[0.3010, 0.6450, 0.9930];
 colorg=[0.4660, 0.6740, 0.1880];
@@ -324,7 +339,7 @@ yforplot2=forploty02/forplotdx02^2*dxforplot2.^2;
 fig1 = figure;
 % Inf-Norm
 loglog(Nvals, dmaxu,'o-', 'LineWidth', 3, 'MarkerSize', ...
-       10, 'Color', colorlb)
+    10, 'Color', colorlb)
 hold on
 % 2-Norm
 loglog(Nvals, d2u, 's-', 'LineWidth', 3,'MarkerSize', 10, 'Color', colordb);
@@ -354,13 +369,13 @@ hold off
 fig2 = figure;
 % Inf-Norm
 loglog(Nvals, dmaxv,'o-', 'LineWidth', 3, 'MarkerSize', ...
-       10, 'Color', colorlb)
+    10, 'Color', colorlb)
 hold on
 % 2-Norm
 loglog(Nvals, d2v, 's-', 'LineWidth', 3,'MarkerSize', 10, 'Color', colordb);
 % 1-Norm
 loglog(Nvals, d1v, 'd-', 'LineWidth', 3,'MarkerSize', 10,'Color', colorp);
-   loglog(Nvals, yforplot2, 'LineWidth', 2,'Color', colorg)
+loglog(Nvals, yforplot2, 'LineWidth', 2,'Color', colorg)
 text(100,1/10000,'1/N^2', 'Color', colorg, 'FontSize', 16);
 hold off
 legend('L^{\infty}', 'L^2', 'L^1');
