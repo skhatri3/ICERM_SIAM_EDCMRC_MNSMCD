@@ -1,6 +1,6 @@
 %Example 3 of Cortez, Fluids 2021
 %Channel with inflow/outflow and part of membrane permeable
-%Stokeslets only
+%Using St+SD
 
 %Developed by Ricardo Cortez, Brittany Leathers, and Michaela Kubacki
 %July 2024
@@ -15,20 +15,10 @@ addpath('../stokeslets_codes');
 
 format long
 
-% Which boundary velocities are aset
-set_boundary = 'TBL';
-        %'TBL'; % three walls (outlet open)
-        %'TBLR'; % four walls 
-% Where error is being computed
-targetType = 'outlet';
-        % 'midline' -- vertical center line of channel
-        % 'outlet' -- right-most end of channel
-        % 'center point' -- single point in center of channel
-
 % Create directory for saving figures
 dformat = datetime; % Put date and time in directory name
 dformat.Format = "ddMMMyyyy_'time_h'HH'm'mm's'ss";
-directoryName = ['MidlineVelocityError_StokesletsOnly_SuccessiveDiffs', char(dformat)];
+directoryName = ['GridVelocityError_StokesletsOnly_SuccessiveDiffs', char(dformat)];
 mkdir(directoryName)
 currPath = [pwd,'/',directoryName];
 format long
@@ -78,7 +68,6 @@ vsolutions=cell(1,length(Nvals));
 error = zeros(1,length(Nvals));
 errorOut = zeros(1,length(Nvals));
 errorTop = zeros(1,length(Nvals));
-errorMid = zeros(1,length(Nvals));
 
 %%
 for k=1:length(Nvals)
@@ -144,30 +133,25 @@ u2_left = zeros(size(y1_left));
 %right side: scaled poiseulle flow
 u1_right = chi*u1_left;
 u2_right = zeros(size(y1_right));
-% Analytical velocity in permeable region
+
+% Step 1: Compute forces on boundary
+g = RegStokeslets2D_velocitytoforce_KK([y1,y2],[y1,y2],...
+    [u1,u2], ep, mu, blob, wt);
+f1 = g(:,1);
+f2 = g(:,2);
+
+% Step 2: Find velocity in permeable region
 idx_perm = find(c < y1_top & y1_top < L+c);
 u2_top(idx_perm) = -Da*G*sinh(eta*(y1_top(idx_perm)-xmid))/(eta*cosh(eta*L/2));
 u2_bot(idx_perm) = Da*G*sinh(eta*(y1_bot(idx_perm)-xmid))/(eta*cosh(eta*L/2));
-
 u1 = [u1_top; u1_bot; u1_left; u1_right];
 u2 = [u2_top; u2_bot; u2_left; u2_right];
 
-% Compute forces on boundary
-ftemp = RegStokeslets2D_velocitytoforce_KK([y1,y2],[y1,y2],...
-    [u1,u2], ep, mu, blob, wt);
-f1 = ftemp(:,1);
-f2 = ftemp(:,2);
-
-% Step 2: Compute flow in the channel (St)
-% % Calculate velocities on right hand side too
-% Ufull=RegStokeslets2D_forcetovelocity([y1,y2],[f1,f2],[y1f,y2f],ep1,mu, blob, wt);
-% % CHANGE 4:
-% %Ufull = Ufull*ds;
-% 
-% ufull=Ufull(:,1); vfull=Ufull(:,2);
-% 
+% Step 3: Use velocity from St+SD to find forces on boundary
 
 
+
+% Step 4: Compute flow in the channel (St)
 % Calculate velocity on Grid
 % Need a buffer from the boundary for optimal convergence. Using 3ep.
 dist = 0.1;
@@ -189,25 +173,17 @@ xgo = xg';
 ygo = yg';
 
 % Check flow rates 
-
+% All velocities on boundaries are set so these should be fine
 % inlet
 Rin=ds*sum(dot(normals_left, [u1_left u2_left]));
-
 %top
-normals_top=zeros(length( y1_top),2);
-normals_top(:,2)=1;
-Rtop=ds*sum(dot(normals_top(idx_perm), [u1_top(idx_perm), vfull(idx_perm)]));
-
+Rtop=ds*sum(dot([normals_top(idx_perm,1), normals_top(idx_perm,2)], [u1_top(idx_perm), u2_top(idx_perm)]));
+%bottom
+Rbot=ds*sum(dot([normals_bot(idx_perm,1), normals_bot(idx_perm,2)], [u1_bot(idx_perm), u2_bot(idx_perm)]));
 %outlet
-x2_out= (ymin+ds/2:ds:ymax-ds/2)';
-x1_out= xmax*ones(size(x2_out));
-uu = RegStokeslets2D_forcetovelocity([y1,y2],[f1,f2],...
-    [x1_out,x2_out],ep1,mu, blob,wt);
-% CHANGE 6
-%uu = uu*ds;
-Rout=-ds*sum(dot(normals_left, uu));
+Rout=-ds*sum(dot(normals_right,  [u1_right u2_right]));
 
-error(k)=Rin+Rtop+Rout;
+error(k)=Rin+Rtop+Rbot+Rout;
 errorOut(k)=Rout;
 errorTop(k) = Rtop;
 
@@ -345,7 +321,7 @@ yforplot2=forploty02/forplotdx02^2*dxforplot2.^2;
 
 % Horizontal Velocity
 
-figure;
+fig1 = figure;
 % Inf-Norm
 loglog(Nvals, dmaxu,'o-', 'LineWidth', 3, 'MarkerSize', ...
        10, 'Color', colorlb)
@@ -366,12 +342,16 @@ axis([min(Nvals) Nvals(end-1) 10^(-6) 10]);
 set(gca, 'FontSize', 12);
 xlabel('N', 'FontSize', 18)
 ylabel('Error', 'FontSize', 18)
-title('u-Error,  $\beta = 0.00018$, $\epsilon_1 = C ds^{1/2}$, $\epsilon_2 = C(ds)^{2/5}$, using blob $\psi$',...
+title(['u-Error,  $\epsilon = $', num2str(ep), ' using blob $\psi$'],...
     'FontSize', 18,'Interpreter','latex')
-   
+figsave_title = ['ugrid_error_StokesletsOnly','.fig'];
+pngsave_title = ['ugrid_error_StokesletsOnly','.png'];
+savefig([currPath,'/',figsave_title])
+saveas(gcf, fullfile(currPath, pngsave_title))
+hold off
 
 % Vertical Velocity
-figure;
+fig2 = figure;
 % Inf-Norm
 loglog(Nvals, dmaxv,'o-', 'LineWidth', 3, 'MarkerSize', ...
        10, 'Color', colorlb)
@@ -388,5 +368,14 @@ axis([min(Nvals) Nvals(end-1) 10^(-6) 10]);
 set(gca, 'FontSize', 12);
 xlabel('N', 'FontSize', 18)
 ylabel('Error', 'FontSize', 18)
-title('v-Error, $\beta = 0.00018$, $\epsilon_1 = Cds^{1/2}$, $\epsilon_2 = C(ds)^{2/5}$, using blob $\psi$',...
+title(['v-Error,  $\epsilon = $', num2str(ep), ' using blob $\psi$'],...
     'FontSize', 18,'Interpreter','latex')
+figsave_title = ['vgrid_error_StokesletsOnly','.fig'];
+pngsave_title = ['vgrid_error_StokesletsOnly','.png'];
+savefig([currPath,'/',figsave_title])
+saveas(gcf, fullfile(currPath, pngsave_title))
+hold off
+
+% Save data for current run
+clear fig1 fig2 % don't save figure handles
+save(fullfile(currPath, 'RunData.mat'))
