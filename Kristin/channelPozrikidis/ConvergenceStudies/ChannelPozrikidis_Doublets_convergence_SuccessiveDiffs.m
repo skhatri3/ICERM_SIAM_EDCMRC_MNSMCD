@@ -15,10 +15,14 @@ addpath('../stokeslets_codes');
 
 format long
 
+% Choose where to compute error
+error_type = 'grid'; % on grid inside channel
+%error_type = 'outlet'; % at the outlet-3*ep (with outlet not set)
+
 % Create directory for saving figures
 dformat = datetime; % Put date and time in directory name
 dformat.Format = "ddMMMyyyy_'time_h'HH'm'mm's'ss";
-directoryName = ['GridVelocityError_StSD_SuccessiveDiffs', char(dformat)];
+directoryName = [error_type,'Error_StSD_SuccessiveDiffs', char(dformat)];
 mkdir(directoryName)
 currPath = [pwd,'/',directoryName];
 format long
@@ -31,7 +35,7 @@ mu = 1;
 
 %number of points on boundary where velocity is set and force is computed
 %Nvals = [15, 30, 60, 120, 240, 480];
-Nvals = [10,20,40,80,160,320,640];
+Nvals = [20,40,80,160,320,640];
 
 %blob choice: 1 is phi, 2 is psi
 blob=2;
@@ -45,7 +49,7 @@ chi = 1;
 % Channel geometry
 L = 3; % length of permeable portion of the channel
 H = 1; % radius of the channel
-c = 2*H; % extension length of the channel
+c = 4*H; % extension length of the channel
 xmin = 0;
 xmax = L + 2*c;
 xmid = (L+2*c)/2;
@@ -98,10 +102,7 @@ for k=1:length(Nvals)
     %right-hand wall coordinates (x,y) = (y1_side,y2_side)
     y2_right = (ymin+ds/2:ds:ymax-ds/2)';
     y1_right = xmax*ones(size(y2_right));
-    %all coordinates of boundary points
-    y1 = [y1_top; y1_bot; y1_left; y1_right];
-    y2 = [y2_top; y2_bot; y2_left; y2_right];
-
+    
     %unit normals for top:
     normals_top=zeros(length(y1_top),2);
     normals_top(:,2)=1;
@@ -114,9 +115,7 @@ for k=1:length(Nvals)
     %unit normals for right side
     normals_right = zeros(length(y1_left),2);
     normals_right(:,1) = 1;
-    %all unit normals
-    normals = [normals_top; normals_bot; normals_left; normals_right];
-
+    
     % Define weights cooresponding to wall coordinates
     wt = ds*ones(size(y1)); % Need to change if changing dx dy
 
@@ -133,9 +132,26 @@ for k=1:length(Nvals)
     %right side: scaled poiseulle flow
     u1_right = chi*u1_left;
     u2_right = zeros(size(y1_right));
-    % all velocities
-    u1 = [u1_top; u1_bot; u1_left; u1_right];
-    u2 = [u2_top; u2_bot; u2_left; u2_right];
+
+    if strcmp(error_type, 'grid')
+        %all coordinates of boundary points
+        y1 = [y1_top; y1_bot; y1_left; y1_right];
+        y2 = [y2_top; y2_bot; y2_left; y2_right];
+        %all unit normals
+        normals = [normals_top; normals_bot; normals_left; normals_right];
+        % all velocities where stokeslets set
+        u1 = [u1_top; u1_bot; u1_left; u1_right];
+        u2 = [u2_top; u2_bot; u2_left; u2_right];
+    elseif strcmp(error_type, 'outlet')
+        y1 = [y1_top; y1_bot; y1_left];
+        y2 = [y2_top; y2_bot; y2_left];
+        %all unit normals
+        normals = [normals_top; normals_bot; normals_left];
+        % all velocities
+        u1 = [u1_top; u1_bot; u1_left];
+        u2 = [u2_top; u2_bot; u2_left];
+    end
+    
 
     % Step 1: Compute forces on boundary
     % permeability
