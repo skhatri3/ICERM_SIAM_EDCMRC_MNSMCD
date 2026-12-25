@@ -1,0 +1,19 @@
+function U = solveVelocity(p, src, tgt, ep)
+
+beta = zeros(size(src.y,1),1);
+beta(src.idx_perm) = params.betaVal;
+
+% Step 1: Compute forces on boundary
+g = RegStokeslets2D_velocityto_gforce_permeable(src.y,src.y,...
+    src.u, ep, params.mu, params.blob, src.idx_perm, beta, src.normals, src.wt);
+
+% Step 2: Find velocity in permeable region
+u = src.u;
+u(src.idx_perm) = RegStokeslets2D_gtovelocity(src.y, g, src.y(src.idx_perm), ep, params.mu, params.blob, beta, src.normals, src.wt);
+
+% Step 3: Use velocity from St+SD to find forces on boundary
+f = RegStokeslets2D_velocitytoforce_KK(src.y, [y1,y2], [u1,u2], ep, mu, blob, wt);
+
+% Step 4: Compute flow in the channel (St)
+
+end

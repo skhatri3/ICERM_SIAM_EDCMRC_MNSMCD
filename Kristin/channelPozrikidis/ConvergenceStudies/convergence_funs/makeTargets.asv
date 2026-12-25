@@ -1,0 +1,12 @@
+function tgt = makeTargets(params)
+
+switch params.targetType
+    case 'grid'
+        Nx1 = floor(2*pi*params.Nx2);
+        xg = linspace(params.xmin, params.xmax, Nx1);
+        yg = linspace(params.ymin, params.ymax, Nx2);
+        [Xg, Yg] = ndgrid(xg, yg);
+        tgt = [Xg(:), Yg(:)];
+    case 'line'
+        yg = linspace(params.ymin + params.buffer, params.ymax - params.buffer, params.N_tgt)
+end
